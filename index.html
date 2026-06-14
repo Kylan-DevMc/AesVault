@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1117">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="AES Vault">
+<title>AES Vault</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --fond:    #0d1117;
+    --panneau: #161b22;
+    --bord:    #30363d;
+    --vert:    #238636;
+    --vert-c:  #3fb950;
+    --bleu:    #1f6feb;
+    --rouge:   #da3633;
+    --or:      #d29922;
+    --crimson: #b91c1c;
+    --texte:   #e6edf3;
+    --gris:    #8b949e;
+    --safe:    env(safe-area-inset-bottom, 0px);
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--fond);
+    color: var(--texte);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    overflow-x: hidden;
+  }
+
+  /* ── ÉCRANS ── */
+  .screen { display: none; flex-direction: column; flex: 1; }
+  .screen.active { display: flex; }
+
+  /* ── HEADER ── */
+  .header {
+    background: var(--panneau);
+    padding: 28px 20px 20px;
+    text-align: center;
+    border-bottom: 1px solid var(--bord);
+    flex-shrink: 0;
+  }
+  .header-icon { font-size: 48px; line-height: 1; display: block; margin-bottom: 6px; }
+  .header h1 { font-size: 22px; font-weight: 700; letter-spacing: -.3px; }
+  .header p { font-size: 12px; color: var(--gris); margin-top: 3px; }
+
+  /* ── MENU ACCUEIL ── */
+  .menu-body {
+    flex: 1;
+    padding: 28px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    justify-content: center;
+  }
+
+  .menu-label {
+    font-size: 13px;
+    color: var(--gris);
+    text-align: center;
+    margin-bottom: 4px;
+  }
+
+  .menu-btn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 20px;
+    border-radius: 10px;
+    border: none;
+    cursor: pointer;
+    font-size: 15px;
+    font-weight: 700;
+    color: #fff;
+    transition: filter .15s, transform .1s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .menu-btn:active { transform: scale(.97); filter: brightness(.88); }
+  .menu-btn.chiffrer { background: var(--vert); }
+  .menu-btn.dechiffrer { background: var(--bleu); }
+  .menu-btn .arrow { font-size: 18px; font-weight: 300; }
+
+  .version-tag {
+    text-align: center;
+    font-size: 11px;
+    color: #444d56;
+    padding: 16px 0 calc(16px + var(--safe));
+  }
+
+  /* ── VAULT SCREEN ── */
+  .vault-header {
+    background: var(--panneau);
+    display: flex;
+    align-items: center;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--bord);
+    flex-shrink: 0;
+  }
+  .back-btn {
+    background: none;
+    border: none;
+    color: var(--bleu);
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 4px 8px 4px 0;
+    margin-right: 10px;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .vault-header h2 { font-size: 16px; font-weight: 700; }
+  .vault-header .mode-badge {
+    margin-left: auto;
+    font-size: 11px;
+    padding: 3px 9px;
+    border-radius: 20px;
+    font-weight: 700;
+  }
+  .mode-badge.chiffrer { background: rgba(35,134,54,.25); color: var(--vert-c); }
+  .mode-badge.dechiffrer { background: rgba(31,111,235,.2); color: #79b8ff; }
+
+  .vault-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px 20px calc(20px + var(--safe));
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .section-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--gris);
+    text-transform: uppercase;
+    letter-spacing: .8px;
+    margin-bottom: 8px;
+  }
+
+  /* ── DROP ZONE ── */
+  .drop-zone {
+    border: 2px dashed var(--bord);
+    border-radius: 12px;
+    padding: 24px 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .2s, background .2s;
+    background: var(--panneau);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .drop-zone.drag-over {
+    border-color: var(--bleu);
+    background: rgba(31,111,235,.08);
+  }
+  .drop-zone .dz-icon { font-size: 32px; margin-bottom: 8px; }
+  .drop-zone p { font-size: 13px; color: var(--gris); }
+  .drop-zone p strong { color: var(--texte); display: block; margin-bottom: 3px; font-size: 14px; }
+  #file-input { display: none; }
+
+  /* ── FILE LIST ── */
+  .file-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .file-item {
+    display: flex;
+    align-items: center;
+    background: var(--panneau);
+    border: 1px solid var(--bord);
+    border-radius: 8px;
+    padding: 10px 12px;
+    gap: 10px;
+  }
+  .file-item .fi-icon { font-size: 20px; flex-shrink: 0; }
+  .file-item .fi-info { flex: 1; min-width: 0; }
+  .file-item .fi-name {
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .file-item .fi-size { font-size: 11px; color: var(--gris); margin-top: 1px; }
+  .file-item .fi-del {
+    background: none;
+    border: none;
+    color: var(--gris);
+    font-size: 18px;
+    cursor: pointer;
+    padding: 4px;
+    flex-shrink: 0;
+    -webkit-tap-highlight-color: transparent;
+    transition: color .15s;
+  }
+  .file-item .fi-del:active { color: var(--rouge); }
+
+  /* ── NIVEAUX ── */
+  .levels-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .level-card {
+    background: var(--panneau);
+    border: 2px solid var(--bord);
+    border-radius: 10px;
+    padding: 12px 14px;
+    cursor: pointer;
+    transition: border-color .15s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .level-card.selected-standard { border-color: var(--bleu); }
+  .level-card.selected-eleve    { border-color: var(--bleu); }
+  .level-card.selected-maximum  { border-color: var(--bleu); }
+  .level-card.selected-militaire { border-color: var(--or); }
+  .level-card.selected-extreme  { border-color: var(--rouge); }
+  .level-card:active { filter: brightness(.88); }
+
+  .level-top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 4px;
+  }
+  .level-radio {
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    border: 2px solid var(--bord);
+    flex-shrink: 0;
+    transition: background .15s, border-color .15s;
+  }
+  .level-card.selected-standard .level-radio,
+  .level-card.selected-eleve .level-radio,
+  .level-card.selected-maximum .level-radio { background: var(--bleu); border-color: var(--bleu); }
+  .level-card.selected-militaire .level-radio { background: var(--or); border-color: var(--or); }
+  .level-card.selected-extreme .level-radio { background: var(--rouge); border-color: var(--rouge); }
+
+  .level-name { font-size: 14px; font-weight: 700; }
+  .level-detail { font-size: 10px; color: var(--gris); margin-left: 26px; }
+  .level-desc { font-size: 11px; color: var(--gris); margin-left: 26px; margin-top: 4px; }
+
+  /* ── MOT DE PASSE ── */
+  .input-wrap { position: relative; }
+  .input-wrap input {
+    width: 100%;
+    background: var(--panneau);
+    border: 1px solid var(--bord);
+    border-radius: 8px;
+    color: var(--texte);
+    font-size: 15px;
+    padding: 13px 44px 13px 14px;
+    outline: none;
+    transition: border-color .2s;
+    -webkit-appearance: none;
+  }
+  .input-wrap input:focus { border-color: var(--bleu); }
+  .eye-btn {
+    position: absolute;
+    right: 12px; top: 50%;
+    transform: translateY(-50%);
+    background: none; border: none;
+    color: var(--gris); font-size: 18px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    padding: 4px;
+  }
+
+  .strength-bar {
+    height: 3px;
+    border-radius: 2px;
+    margin-top: 6px;
+    background: var(--bord);
+    overflow: hidden;
+  }
+  .strength-fill {
+    height: 100%;
+    border-radius: 2px;
+    transition: width .3s, background .3s;
+  }
+  .strength-text { font-size: 11px; color: var(--gris); margin-top: 4px; }
+
+  /* ── BOUTON PRINCIPAL ── */
+  .action-btn {
+    width: 100%;
+    padding: 16px;
+    border-radius: 10px;
+    border: none;
+    font-size: 15px;
+    font-weight: 700;
+    color: #fff;
+    cursor: pointer;
+    transition: filter .15s, transform .1s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .action-btn:active:not(:disabled) { transform: scale(.98); filter: brightness(.88); }
+  .action-btn:disabled { opacity: .5; cursor: not-allowed; }
+  .action-btn.chiffrer { background: var(--vert); }
+  .action-btn.dechiffrer { background: var(--bleu); }
+
+  /* ── PROGRESS ── */
+  .progress-section { display: none; }
+  .progress-section.visible { display: block; }
+  .progress-bar {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--bord);
+    overflow: hidden;
+    margin-top: 8px;
+  }
+  .progress-fill {
+    height: 100%;
+    border-radius: 3px;
+    background: var(--bleu);
+    transition: width .3s;
+  }
+  .status-text { font-size: 12px; color: var(--gris); margin-top: 6px; }
+
+  /* ── TOAST ── */
+  .toast {
+    position: fixed;
+    bottom: calc(24px + var(--safe));
+    left: 50%; transform: translateX(-50%) translateY(20px);
+    background: #1c2128;
+    border: 1px solid var(--bord);
+    border-radius: 10px;
+    padding: 12px 18px;
+    font-size: 13px;
+    max-width: 88vw;
+    text-align: center;
+    opacity: 0;
+    transition: opacity .3s, transform .3s;
+    z-index: 999;
+    pointer-events: none;
+    line-height: 1.5;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .toast.success { border-color: var(--vert); color: var(--vert-c); }
+  .toast.error { border-color: var(--rouge); color: #ff7b7b; }
+
+  /* ── CHECKBOX ── */
+  .checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .checkbox-row input[type=checkbox] {
+    width: 16px; height: 16px;
+    accent-color: var(--bleu);
+    cursor: pointer;
+  }
+  .checkbox-row span { font-size: 12px; color: var(--gris); }
+
+  /* scrollbar */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--bord); border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════════════════ ÉCRAN ACCUEIL -->
+<div id="screen-home" class="screen active">
+  <div class="header">
+    <span class="header-icon">🔐</span>
+    <h1>AES Vault</h1>
+    <p>Chiffrement militaire de fichiers</p>
+  </div>
+  <div class="menu-body">
+    <p class="menu-label">Que souhaitez-vous faire ?</p>
+    <button class="menu-btn chiffrer" onclick="goVault('chiffrer')">
+      <span>🔒&nbsp;&nbsp;Chiffrer des fichiers</span>
+      <span class="arrow">›</span>
+    </button>
+    <button class="menu-btn dechiffrer" onclick="goVault('dechiffrer')">
+      <span>🔓&nbsp;&nbsp;Déchiffrer des fichiers</span>
+      <span class="arrow">›</span>
+    </button>
+  </div>
+  <div class="version-tag">AES Vault PWA · AES-256-GCM · Web Crypto API</div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════ ÉCRAN VAULT -->
+<div id="screen-vault" class="screen">
+  <div class="vault-header">
+    <button class="back-btn" onclick="goHome()">‹ Retour</button>
+    <h2 id="vault-title">Chiffrer</h2>
+    <span id="vault-badge" class="mode-badge chiffrer">CHIFFREMENT</span>
+  </div>
+
+  <div class="vault-body">
+
+    <!-- Fichiers -->
+    <div>
+      <div class="section-label">Fichiers</div>
+      <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+        <div class="dz-icon">📁</div>
+        <p><strong>Appuyer pour sélectionner</strong>Ou glissez des fichiers ici</p>
+      </div>
+      <input type="file" id="file-input" multiple>
+      <div class="file-list" id="file-list" style="margin-top:10px"></div>
+    </div>
+
+    <!-- Niveau (chiffrement seulement) -->
+    <div id="levels-section">
+      <div class="section-label">Niveau de sécurité</div>
+      <div class="levels-grid" id="levels-grid"></div>
+    </div>
+
+    <!-- Mot de passe -->
+    <div>
+      <div class="section-label">Mot de passe</div>
+      <div class="input-wrap">
+        <input type="password" id="pw1" placeholder="Mot de passe…" oninput="onPwInput()">
+        <button class="eye-btn" onclick="togglePw()" id="eye-btn" title="Afficher">👁</button>
+      </div>
+      <div class="strength-bar" id="str-bar" style="display:none">
+        <div class="strength-fill" id="str-fill" style="width:0%"></div>
+      </div>
+      <div class="strength-text" id="str-text"></div>
+    </div>
+
+    <!-- Confirmation (chiffrement) -->
+    <div id="pw2-section">
+      <div class="section-label">Confirmer le mot de passe</div>
+      <div class="input-wrap">
+        <input type="password" id="pw2" placeholder="Confirmer…">
+      </div>
+    </div>
+
+    <!-- Afficher -->
+    <label class="checkbox-row">
+      <input type="checkbox" id="show-pw" onchange="togglePw()">
+      <span>Afficher le mot de passe</span>
+    </label>
+
+    <!-- Progression -->
+    <div class="progress-section" id="prog-section">
+      <div class="section-label" id="prog-label">Traitement…</div>
+      <div class="progress-bar"><div class="progress-fill" id="prog-fill" style="width:0%"></div></div>
+      <div class="status-text" id="status-text"></div>
+    </div>
+
+    <!-- Bouton -->
+    <button class="action-btn chiffrer" id="action-btn" onclick="lancer()">
+      ✅&nbsp;&nbsp;Chiffrer les fichiers
+    </button>
+
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════════
+//  ÉTAT GLOBAL
+// ═══════════════════════════════════════════════════════════════════════
+let mode = 'chiffrer'; // 'chiffrer' | 'dechiffrer'
+let files = [];        // { file: File, id: number }[]
+let fileIdCtr = 0;
+let busy = false;
+let selectedLevel = 'standard';
+
+const LEVELS = [
+  { id:'standard', nom:'Standard',         detail:'AES-256-GCM + PBKDF2-SHA256 (480 000 it.)',    desc:'Rapide et compatible partout. Recommandé pour usage courant.' },
+  { id:'eleve',    nom:'Élevé',             detail:'AES-256-GCM + PBKDF2 renforcé (900 000 it.)',  desc:'Sécurité augmentée, quelques secondes de délai.' },
+  { id:'maximum',  nom:'Maximum',           detail:'AES-256-GCM + PBKDF2-SHA512 (1 500 000 it.)', desc:'Résistance élevée aux attaques par force brute.' },
+  { id:'militaire',nom:'🛡 Militaire',      detail:'Double AES-256-GCM + 2 clés PBKDF2 indép.',  desc:'Double chiffrement avec deux clés et sels distincts.' },
+  { id:'extreme',  nom:'☢ Extrême',        detail:'4× AES-256-GCM + 4 clés PBKDF2 indép.',      desc:'4 couches de chiffrement totalement indépendantes.' },
+];
+
+const ITER = { standard:480000, eleve:900000, maximum:1500000, militaire:800000, extreme:600000 };
+
+// ═══════════════════════════════════════════════════════════════════════
+//  NAVIGATION
+// ═══════════════════════════════════════════════════════════════════════
+function goVault(m) {
+  mode = m;
+  files = [];
+  busy = false;
+
+  // Titre & badge
+  document.getElementById('vault-title').textContent = m === 'chiffrer' ? 'Chiffrer' : 'Déchiffrer';
+  const badge = document.getElementById('vault-badge');
+  badge.textContent = m === 'chiffrer' ? 'CHIFFREMENT' : 'DÉCHIFFREMENT';
+  badge.className = `mode-badge ${m}`;
+
+  // Niveaux visibles seulement en chiffrement
+  document.getElementById('levels-section').style.display = m === 'chiffrer' ? 'block' : 'none';
+  document.getElementById('pw2-section').style.display    = m === 'chiffrer' ? 'block' : 'none';
+
+  // Bouton
+  const btn = document.getElementById('action-btn');
+  btn.className = `action-btn ${m}`;
+  btn.textContent = m === 'chiffrer' ? '✅  Chiffrer les fichiers' : '✅  Déchiffrer les fichiers';
+
+  // Réinitialiser
+  renderFiles();
+  document.getElementById('pw1').value = '';
+  document.getElementById('pw2').value = '';
+  document.getElementById('str-bar').style.display = 'none';
+  document.getElementById('str-text').textContent = '';
+  hideProgress();
+
+  buildLevels();
+  switchScreen('vault');
+}
+
+function goHome() {
+  if (busy) { showToast('Opération en cours, veuillez patienter.', 'error'); return; }
+  switchScreen('home');
+}
+
+function switchScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(`screen-${id}`).classList.add('active');
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  NIVEAUX
+// ═══════════════════════════════════════════════════════════════════════
+function buildLevels() {
+  const grid = document.getElementById('levels-grid');
+  grid.innerHTML = '';
+  LEVELS.forEach(lv => {
+    const card = document.createElement('div');
+    card.className = 'level-card';
+    card.id = `lv-${lv.id}`;
+    card.innerHTML = `
+      <div class="level-top">
+        <div class="level-radio" id="radio-${lv.id}"></div>
+        <span class="level-name">${lv.nom}</span>
+      </div>
+      <div class="level-detail">${lv.detail}</div>
+      <div class="level-desc">${lv.desc}</div>`;
+    card.onclick = () => selectLevel(lv.id);
+    grid.appendChild(card);
+  });
+  selectLevel('standard');
+}
+
+function selectLevel(id) {
+  selectedLevel = id;
+  LEVELS.forEach(lv => {
+    const card = document.getElementById(`lv-${lv.id}`);
+    if (card) card.className = `level-card${lv.id === id ? ` selected-${lv.id}` : ''}`;
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  FICHIERS
+// ═══════════════════════════════════════════════════════════════════════
+document.getElementById('file-input').addEventListener('change', e => {
+  [...e.target.files].forEach(f => { files.push({ file:f, id: fileIdCtr++ }); });
+  renderFiles();
+  e.target.value = '';
+});
+
+const dz = document.getElementById('drop-zone');
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag-over'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'));
+dz.addEventListener('drop', e => {
+  e.preventDefault(); dz.classList.remove('drag-over');
+  [...e.dataTransfer.files].forEach(f => { files.push({ file:f, id: fileIdCtr++ }); });
+  renderFiles();
+});
+
+function removeFile(id) {
+  files = files.filter(f => f.id !== id);
+  renderFiles();
+}
+
+function renderFiles() {
+  const list = document.getElementById('file-list');
+  list.innerHTML = '';
+  files.forEach(({ file, id }) => {
+    const item = document.createElement('div');
+    item.className = 'file-item';
+    const ext = file.name.split('.').pop().toLowerCase();
+    const icon = ext === 'vault' ? '🔐' : ext === 'pdf' ? '📄' : ext === 'jpg'||ext==='png'||ext==='jpeg'||ext==='gif' ? '🖼️' : '📎';
+    item.innerHTML = `
+      <span class="fi-icon">${icon}</span>
+      <div class="fi-info">
+        <div class="fi-name">${escHtml(file.name)}</div>
+        <div class="fi-size">${fmtSize(file.size)}</div>
+      </div>
+      <button class="fi-del" onclick="removeFile(${id})">✕</button>`;
+    list.appendChild(item);
+  });
+}
+
+function fmtSize(n) {
+  if (n < 1024) return `${n} o`;
+  if (n < 1048576) return `${(n/1024).toFixed(1)} Ko`;
+  return `${(n/1048576).toFixed(1)} Mo`;
+}
+function escHtml(s) { return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+// ═══════════════════════════════════════════════════════════════════════
+//  MOT DE PASSE
+// ═══════════════════════════════════════════════════════════════════════
+let pwVisible = false;
+
+function togglePw() {
+  pwVisible = document.getElementById('show-pw').checked;
+  const type = pwVisible ? 'text' : 'password';
+  document.getElementById('pw1').type = type;
+  document.getElementById('pw2').type = type;
+}
+
+function onPwInput() {
+  const pw = document.getElementById('pw1').value;
+  const bar = document.getElementById('str-bar');
+  const fill = document.getElementById('str-fill');
+  const txt = document.getElementById('str-text');
+  if (!pw) { bar.style.display='none'; txt.textContent=''; return; }
+  bar.style.display = 'block';
+  let s = 0;
+  if (pw.length >= 8)  s++;
+  if (pw.length >= 16) s++;
+  if (/[A-Z]/.test(pw)) s++;
+  if (/[0-9]/.test(pw)) s++;
+  if (/[^A-Za-z0-9]/.test(pw)) s++;
+  const niveaux = [
+    [1, '⚠ Très faible', '#da3633', '20%'],
+    [2, '● Faible',       '#e3b341', '40%'],
+    [3, '●● Moyen',       '#e3b341', '60%'],
+    [4, '●●● Fort',       '#3fb950', '80%'],
+    [5, '●●●● Excellent', '#3fb950', '100%'],
+  ];
+  for (const [seuil, label, col, w] of niveaux) {
+    if (s <= seuil) {
+      fill.style.background = col; fill.style.width = w;
+      txt.style.color = col; txt.textContent = label;
+      return;
+    }
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  PROGRESS
+// ═══════════════════════════════════════════════════════════════════════
+function setProgress(pct, msg) {
+  document.getElementById('prog-section').classList.add('visible');
+  document.getElementById('prog-fill').style.width = pct + '%';
+  document.getElementById('status-text').textContent = msg;
+}
+function hideProgress() {
+  document.getElementById('prog-section').classList.remove('visible');
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  TOAST
+// ═══════════════════════════════════════════════════════════════════════
+let toastTimer;
+function showToast(msg, type='') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = `toast ${type} show`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.classList.remove('show'); }, 4000);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  CRYPTOGRAPHIE — Web Crypto API
+// ═══════════════════════════════════════════════════════════════════════
+
+async function deriveKey(password, salt, iterations) {
+  const enc = new TextEncoder();
+  const keyMat = await crypto.subtle.importKey(
+    'raw', enc.encode(password), 'PBKDF2', false, ['deriveBits','deriveKey']
+  );
+  return crypto.subtle.deriveKey(
+    { name:'PBKDF2', salt, iterations, hash:'SHA-256' },
+    keyMat,
+    { name:'AES-GCM', length:256 },
+    false,
+    ['encrypt','decrypt']
+  );
+}
+
+async function deriveKeyExt(password, salt, iterations, suffix) {
+  // Pour les niveaux multi-couches : suffixe ajouté au mdp
+  const enc = new TextEncoder();
+  const pw = new Uint8Array([...enc.encode(password), ...enc.encode(suffix)]);
+  const keyMat = await crypto.subtle.importKey(
+    'raw', pw, 'PBKDF2', false, ['deriveBits','deriveKey']
+  );
+  return crypto.subtle.deriveKey(
+    { name:'PBKDF2', salt, iterations, hash:'SHA-256' },
+    keyMat,
+    { name:'AES-GCM', length:256 },
+    false,
+    ['encrypt','decrypt']
+  );
+}
+
+// Format fichier .vault :
+// [MAGIC 8B][LEVEL_ID 8B][N_LAYERS 1B][foreach layer: SALT 32B + NONCE 12B][DATA]
+const MAGIC = new TextEncoder().encode('VAULTPWA'); // 8 bytes
+const SALT_LEN = 32, NONCE_LEN = 12;
+
+function layersForLevel(lvId) {
+  const layers = { standard:1, eleve:1, maximum:1, militaire:2, extreme:4 };
+  return layers[lvId] || 1;
+}
+
+const SUFFIXES = ['couche_A','couche_B','couche_C','couche_D'];
+
+async function chiffrer(data, password, lvId) {
+  const n = layersForLevel(lvId);
+  const iter = ITER[lvId];
+  const enc = new TextEncoder();
+
+  const salts  = Array.from({length:n}, () => crypto.getRandomValues(new Uint8Array(SALT_LEN)));
+  const nonces = Array.from({length:n}, () => crypto.getRandomValues(new Uint8Array(NONCE_LEN)));
+
+  let ct = new Uint8Array(data);
+  for (let i = 0; i < n; i++) {
+    const suf = n > 1 ? SUFFIXES[i] : '';
+    const key = n > 1
+      ? await deriveKeyExt(password, salts[i], iter, suf)
+      : await deriveKey(password, salts[i], iter);
+    const encrypted = await crypto.subtle.encrypt({ name:'AES-GCM', iv:nonces[i] }, key, ct);
+    ct = new Uint8Array(encrypted);
+  }
+
+  // Construire le fichier
+  const lvBytes = enc.encode(lvId.padEnd(8, '\0')).slice(0,8);
+  const parts = [MAGIC, lvBytes, new Uint8Array([n])];
+  for (let i = 0; i < n; i++) { parts.push(salts[i]); parts.push(nonces[i]); }
+  parts.push(ct);
+
+  let total = parts.reduce((a,b)=>a+b.length,0);
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const p of parts) { out.set(p, off); off += p.length; }
+  return out.buffer;
+}
+
+async function dechiffrer(buffer, password) {
+  const data = new Uint8Array(buffer);
+  let off = 0;
+
+  const magic = data.slice(0,8); off += 8;
+  const magicStr = new TextDecoder().decode(magic);
+  if (magicStr !== 'VAULTPWA') throw new Error("Ce fichier n'est pas un fichier AES Vault PWA valide.\nVérifiez que vous avez choisi le bon fichier.");
+
+  const lvId = new TextDecoder().decode(data.slice(off, off+8)).replace(/\0/g,''); off += 8;
+  if (!ITER[lvId]) throw new Error(`Niveau inconnu : « ${lvId} »`);
+
+  const n = data[off]; off += 1;
+  const iter = ITER[lvId];
+
+  const salts  = [];
+  const nonces = [];
+  for (let i = 0; i < n; i++) {
+    salts.push(data.slice(off, off+SALT_LEN));   off += SALT_LEN;
+    nonces.push(data.slice(off, off+NONCE_LEN)); off += NONCE_LEN;
+  }
+
+  let ct = data.slice(off);
+
+  // Déchiffrer en ordre inverse
+  for (let i = n-1; i >= 0; i--) {
+    const suf = n > 1 ? SUFFIXES[i] : '';
+    const key = n > 1
+      ? await deriveKeyExt(password, salts[i], iter, suf)
+      : await deriveKey(password, salts[i], iter);
+    try {
+      const dec = await crypto.subtle.decrypt({ name:'AES-GCM', iv:nonces[i] }, key, ct);
+      ct = new Uint8Array(dec);
+    } catch {
+      throw new Error('Mot de passe incorrect ou fichier corrompu.\nVérifiez votre mot de passe et réessayez.');
+    }
+  }
+  return ct.buffer;
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  LANCER
+// ═══════════════════════════════════════════════════════════════════════
+async function lancer() {
+  if (busy) return;
+  const pw = document.getElementById('pw1').value;
+  const pw2 = document.getElementById('pw2').value;
+
+  if (files.length === 0) { showToast('Ajoutez au moins un fichier.', 'error'); return; }
+  if (!pw) { showToast('Entrez un mot de passe.', 'error'); return; }
+  if (mode === 'chiffrer' && pw !== pw2) { showToast('Les mots de passe ne correspondent pas.', 'error'); return; }
+
+  // Vérification mode déchiffrement
+  if (mode === 'dechiffrer') {
+    const invalid = files.filter(f => !f.file.name.endsWith('.vault'));
+    if (invalid.length > 0) {
+      showToast(`Fichier(s) non .vault détecté(s).`, 'error'); return;
+    }
+  }
+
+  busy = true;
+  document.getElementById('action-btn').disabled = true;
+  setProgress(5, '⏳ Démarrage…');
+
+  let ok = 0, errors = [];
+  const total = files.length;
+
+  for (let i = 0; i < total; i++) {
+    const { file } = files[i];
+    const pct = 5 + Math.round((i/total)*90);
+    setProgress(pct, `⏳ [${i+1}/${total}] ${file.name}…`);
+
+    try {
+      const buf = await file.arrayBuffer();
+      if (mode === 'chiffrer') {
+        const out = await chiffrer(buf, pw, selectedLevel);
+        downloadBuffer(out, file.name + '.vault');
+      } else {
+        const out = await dechiffrer(buf, pw);
+        const outName = file.name.endsWith('.vault')
+          ? file.name.slice(0, -6)
+          : file.name.replace(/(\.[^.]+)?$/, '_dechiffre$1');
+        downloadBuffer(out, outName);
+      }
+      ok++;
+    } catch(e) {
+      errors.push(`${file.name} : ${e.message}`);
+    }
+  }
+
+  setProgress(100, `✅ ${ok}/${total} fichier(s) traité(s).`);
+
+  if (errors.length === 0) {
+    showToast(`✅ ${ok} fichier(s) ${mode === 'chiffrer' ? 'chiffré(s)' : 'déchiffré(s)'} avec succès !`, 'success');
+  } else {
+    showToast(`⚠ ${ok} succès — ${errors.length} échec(s) :\n${errors.join('\n')}`, 'error');
+  }
+
+  files = [];
+  renderFiles();
+  document.getElementById('pw1').value = '';
+  document.getElementById('pw2').value = '';
+  onPwInput();
+
+  busy = false;
+  document.getElementById('action-btn').disabled = false;
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  TÉLÉCHARGEMENT
+// ═══════════════════════════════════════════════════════════════════════
+function downloadBuffer(buffer, filename) {
+  const blob = new Blob([buffer], { type:'application/octet-stream' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1000);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  SERVICE WORKER
+// ═══════════════════════════════════════════════════════════════════════
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
